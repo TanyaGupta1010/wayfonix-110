@@ -3,11 +3,11 @@
 import logging
 
 from fastapi import APIRouter, status
-from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.dependencies import DBSessionDep
 from app.core.config import get_settings
+from app.core.exceptions import DatabaseUnavailableError
 from app.db.database import check_database_health
 from app.schemas.product import ErrorResponse, HealthResponse
 
@@ -26,21 +26,14 @@ router = APIRouter(tags=["Health"])
         503: {"model": ErrorResponse, "description": "Database connectivity check failed."},
     },
 )
-def health_check(db: DBSessionDep) -> HealthResponse | JSONResponse:
+def health_check(db: DBSessionDep) -> HealthResponse:
     """Return service health status after verifying SQLite connectivity."""
     settings = get_settings()
     try:
         check_database_health(db)
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         logger.exception("Database health check failed.")
-        return JSONResponse(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content={
-                "error": "DATABASE_UNAVAILABLE",
-                "message": "The database is currently unavailable.",
-                "details": None,
-            },
-        )
+        raise DatabaseUnavailableError() from exc
 
     return HealthResponse(
         status="healthy",
